@@ -9,14 +9,17 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+import streamlit.components.v1 as components
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
 from src.pose_features import extract_video_features, FEATURE_COLUMNS, frame_features_and_overlay, heuristic_risk, looks_like_droidcam_test_pattern
 from src.live_stream import open_stream
 from src.live_preview import LivePreview
+from src.browser_analysis import BrowserAnalyzer
 
 ROOT = Path(__file__).resolve().parent
+browser_camera = components.declare_component("browser_camera", path=str(ROOT / "src/browser_camera"))
 st.set_page_config(page_title="FatigueScope", page_icon="◉", layout="wide", initial_sidebar_state="expanded")
 
 st.markdown("""
@@ -44,6 +47,9 @@ if not model_path.exists() or not pred_path.exists():
 bundle = joblib.load(model_path)
 index_model_path = ROOT / "models/dimitrov_camera_estimator.joblib"
 index_bundle = joblib.load(index_model_path) if index_model_path.exists() else None
+bundle["model"].n_jobs = 1
+if index_bundle is not None:
+    index_bundle["model"].n_jobs = 1
 pred = pd.read_csv(pred_path)
 manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
 
@@ -84,15 +90,18 @@ def _request_live_stop():
 def render_live_camera():
     st.subheader("Live camera input")
     input_type = st.radio("Camera input", ["Webcam", "DroidCam URL"], horizontal=True, index=0)
-    if input_type == "DroidCam URL":
-        st.info("Keep the phone and computer on the same Wi-Fi network. In DroidCam, copy the Browser IP Cam Access URL and append `/video` if needed.")
-        url = st.text_input("DroidCam stream URL", value=st.session_state.get("droidcam_url", "http://192.168.1.100:4747/video"), help="Example: http://192.168.1.40:4747/video")
-        st.session_state["droidcam_url"] = url
-        source_value = url.strip()
-    else:
-        webcam_index = st.number_input("Webcam index", min_value=0, max_value=9, value=0, step=1, help="0 is usually the default camera. Try 1 or 2 for another connected webcam.")
-        st.info("Use a built-in or USB webcam on Windows, macOS or Linux. Allow camera access in your operating system and close other apps using the camera.")
-        source_value = int(webcam_index)
+    if input_type == "Webcam":
+        old = st.session_state.pop("live_preview", None)
+        if old is not None:
+            old.close()
+            st.session_state["live_running"] = False
+        render_browser_camera()
+        return
+    close_browser_analyzer()
+    st.info("DroidCam URL must be reachable from the app server. Private Wi-Fi addresses generally work only with a locally running app.")
+    url = st.text_input("DroidCam stream URL", value=st.session_state.get("droidcam_url", "http://192.168.1.100:4747/video"), help="Example: http://192.168.1.40:4747/video")
+    st.session_state["droidcam_url"] = url
+    source_value = url.strip()
     a, b, c = st.columns([1, 1, 2])
     a.button(
         "Start live analysis",
@@ -127,11 +136,7 @@ def render_live_camera():
         st.session_state["live_history"] = []
     if not st.session_state.get("live_running"):
         st.markdown("### Setup checklist")
-        if input_type == "Webcam":
-            st.markdown("1. Select **Webcam**.\n2. Start with webcam index `0`.\n3. Allow camera access and close other apps using the camera.\n4. Press **Start live analysis**.")
-            st.caption("For an external USB webcam, try index 1 or 2.")
-        else:
-            st.markdown("1. Install and open DroidCam on Android.\n2. Select Wi-Fi mode and note the phone IP and port.\n3. Test `http://PHONE_IP:PORT/video` in the computer browser.\n4. Paste that URL above and press **Start live analysis**.")
+        st.markdown("1. Install and open DroidCam on Android.\n2. Select Wi-Fi mode and note the phone IP and port.\n3. Test `http://PHONE_IP:PORT/video` from the app server's network.\n4. Paste that URL above and press **Start live analysis**.")
         st.caption("For two angles, use two camera inputs and fuse the streams in the next iteration. One live source is active in this version.")
         return
     preview = st.session_state.get("live_preview")
@@ -140,6 +145,42 @@ def render_live_camera():
         st.rerun()
     st.html(f'<img src="{preview.url}" alt="Live camera preview" style="display:block;width:100%;max-width:960px;border-radius:12px;">')
     render_live_status()
+
+
+def close_browser_analyzer():
+    analyzer = st.session_state.pop("browser_analyzer", None)
+    if analyzer is not None:
+        analyzer.close()
+
+
+@st.fragment
+def render_browser_camera():
+    st.info("Your browser requests camera permission. Sampled frames are sent to the app server for analysis.")
+    value = browser_camera(key="browser_webcam", default=None)
+    if value:
+        token = f"{value.get('session')}:{value.get('sequence')}"
+        if token != st.session_state.get("browser_ack"):
+            st.session_state["browser_ack"] = token
+            if value.get("state") == "stopped":
+                close_browser_analyzer()
+                st.session_state.pop("browser_error", None)
+            elif value.get("state") == "frame":
+                try:
+                    if "browser_analyzer" not in st.session_state:
+                        st.session_state["browser_analyzer"] = BrowserAnalyzer(live_landmarker(), bundle["model"], index_bundle)
+                    st.session_state["browser_analyzer"].process(value["image"])
+                    st.session_state.pop("browser_error", None)
+                except Exception as exc:
+                    st.session_state["browser_error"] = str(exc)
+    if st.session_state.get("browser_error"):
+        st.error(st.session_state["browser_error"])
+        return
+    analyzer = st.session_state.get("browser_analyzer")
+    if analyzer is not None:
+        if analyzer.metrics:
+            render_metrics(analyzer.metrics, list(analyzer.history))
+        else:
+            st.caption("Waiting for a detectable pose. Keep your upper body visible.")
 
 
 @st.fragment(run_every=0.5)
@@ -153,6 +194,10 @@ def render_live_status():
     with preview.condition:
         row = preview.metrics.copy()
         history = list(preview.risk_history)
+    render_metrics(row, history)
+
+
+def render_metrics(row, history):
     if not row:
         st.caption("Waiting for a detectable pose.")
         return

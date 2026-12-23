@@ -58,12 +58,15 @@ The baseline extracts MediaPipe pose features from `video_1_60.mp4` and `video_2
 
 The live DroidCam path uses a frame-by-frame MJPEG parser in `src/live_stream.py` so multipart JPEG frames are decoded independently instead of relying on OpenCV's stream decoder.
 
-For a built-in or USB webcam, select **Webcam** in Live camera input.
-Start with index 0 and try another index if needed. OpenCV selects a
-platform-specific capture backend on Windows, macOS and Linux, with fallback
-to the default backend. Allow camera access for the terminal or Python process
-and close other camera apps. Physical camera capture on Windows and Linux
-still needs verification on those systems.
+For a built-in or USB webcam, select **Webcam** in Live camera input and press
+**Start camera and analysis**. Grant camera permission in the browser.
+The browser displays the live video and sends sampled JPEG frames to the
+Streamlit server approximately once per second for analysis. Use HTTPS on
+hosted deployments or localhost for local development. Physical browser camera
+capture requires permission and remains dependent on the viewer's device.
+
+DroidCam URL mode connects from the app server. A phone's private Wi-Fi
+address generally requires running the app on the same local network.
 
 ## Evidence archive
 

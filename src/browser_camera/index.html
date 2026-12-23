@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+body { margin:0; font:14px system-ui,sans-serif; color:inherit; }
+video { display:block; width:100%; max-width:800px; background:#17212b; border-radius:12px; }
+button { padding:9px 16px; margin:8px 8px 8px 0; border:1px solid #64748b; border-radius:8px; cursor:pointer; }
+#start { background:#0f766e; color:white; border:0; }
+#message { padding:4px 0; }
+</style>
+</head>
+<body>
+<video id="video" autoplay playsinline muted></video>
+<button id="start">Start camera and analysis</button>
+<button id="stop" disabled>Stop</button>
+<div id="message" role="status">Camera is off.</div>
+<canvas id="canvas" hidden></canvas>
+<script>
+const video = document.getElementById("video");
+const canvas = document.getElementById("canvas");
+const start = document.getElementById("start");
+const stop = document.getElementById("stop");
+const message = document.getElementById("message");
+let stream = null, timer = null, active = false, sequence = 0;
+const session = Date.now() + "-" + Math.random().toString(36).slice(2);
+function post(type, data = {}) {
+  window.parent.postMessage({isStreamlitMessage:true, type, ...data}, "*");
+}
+function send(value) {
+  post("streamlit:setComponentValue", {value, dataType:"json"});
+}
+function resize() {
+  post("streamlit:setFrameHeight", {height:document.body.scrollHeight + 8});
+}
+function stopCamera(notify) {
+  active = false;
+  clearInterval(timer);
+  if (stream) stream.getTracks().forEach(track => track.stop());
+  stream = null;
+  video.srcObject = null;
+  start.disabled = false;
+  stop.disabled = true;
+  if (notify) {
+    message.textContent = "Camera stopped.";
+    send({state:"stopped", session, sequence:++sequence});
+  }
+  resize();
+}
+function capture() {
+  if (!active || video.readyState < 2 || !video.videoWidth) return;
+  const scale = Math.min(1, 640 / video.videoWidth);
+  canvas.width = Math.round(video.videoWidth * scale);
+  canvas.height = Math.round(video.videoHeight * scale);
+  canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+  send({state:"frame", session, sequence:++sequence, image:canvas.toDataURL("image/jpeg", 0.75)});
+}
+start.onclick = async () => {
+  start.disabled = true;
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access requires HTTPS or localhost.");
+    stream = await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640}, height:{ideal:480}}, audio:false});
+    video.srcObject = stream;
+    await video.play();
+    active = true;
+    stop.disabled = false;
+    message.textContent = "Camera active. Frames are sent to the server for analysis.";
+    timer = setInterval(capture, 1000);
+    capture();
+    resize();
+  } catch (error) {
+    stopCamera(false);
+    message.textContent = "Camera unavailable: " + error.message + ". Check browser camera permissions.";
+    resize();
+  }
+};
+stop.onclick = () => stopCamera(true);
+window.addEventListener("message", event => {
+  if (event.source === window.parent && event.data?.type === "streamlit:render") resize();
+});
+window.addEventListener("pagehide", () => stopCamera(false));
+new ResizeObserver(resize).observe(document.body);
+post("streamlit:componentReady", {apiVersion:1});
+resize();
+</script>
+</body>
+</html>
