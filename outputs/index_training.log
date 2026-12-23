@@ -1,0 +1,126 @@
+INFO: [environment.cc:36] Creating LiteRT environment with options
+INFO: [accelerator_registry.cc:54] RegisterAccelerator: ptr=0x76fd7c6340, name=CpuAccelerator
+INFO: [cpu_registry.cc:75] XNNPACK CPU accelerator registered.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+INFO: [compiled_model.cc:1292] Flatbuffer model initialized directly from incoming litert model.
+INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+INFO: [environment.cc:36] Creating LiteRT environment with options
+INFO: [accelerator_registry.cc:54] RegisterAccelerator: ptr=0x76fd7c6280, name=CpuAccelerator
+INFO: [cpu_registry.cc:75] XNNPACK CPU accelerator registered.
+INFO: [compiled_model.cc:1292] Flatbuffer model initialized directly from incoming litert model.
+INFO: [accelerator_registry.cc:43] DestroyAccelerator: ptr=0x76fd7c6340, name=CpuAccelerator
+INFO: [accelerator_registry.cc:43] DestroyAccelerator: ptr=0x76fd7c6280, name=CpuAccelerator
+INFO: [environment.cc:36] Creating LiteRT environment with options
+INFO: [accelerator_registry.cc:54] RegisterAccelerator: ptr=0x76fd7c6340, name=CpuAccelerator
+INFO: [cpu_registry.cc:75] XNNPACK CPU accelerator registered.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+WARNING: [model_load.cc:462] Sparsity tensors may not yet be fully supported.
+INFO: [compiled_model.cc:1292] Flatbuffer model initialized directly from incoming litert model.
+INFO: [environment.cc:36] Creating LiteRT environment with options
+INFO: [accelerator_registry.cc:54] RegisterAccelerator: ptr=0x76fd7c6dc0, name=CpuAccelerator
+INFO: [cpu_registry.cc:75] XNNPACK CPU accelerator registered.
+INFO: [compiled_model.cc:1292] Flatbuffer model initialized directly from incoming litert model.
+INFO: [accelerator_registry.cc:43] DestroyAccelerator: ptr=0x76fd7c6340, name=CpuAccelerator
+INFO: [accelerator_registry.cc:43] DestroyAccelerator: ptr=0x76fd7c6dc0, name=CpuAccelerator
+{
+  "status": "experimental",
+  "alignment": "Assumed end of each video aligns with end of last retained EMG window; unverified.",
+  "validation": "Chronological holdout within the same recording, grouped by EMG window across views.",
+  "limitations": "One session, unknown synchronization and subject correspondence. Not a measured FI5 or validated fatigue predictor.",
+  "train_rows": 106,
+  "holdout_rows": 36,
+  "holdout_mae_relative": {
+    "emg1_relative": 0.7858561639214733,
+    "emg3_relative": 0.49795008172090927
+  },
+  "features": [
+    "neck_angle",
+    "trunk_angle",
+    "left_shoulder_angle",
+    "right_shoulder_angle",
+    "left_elbow_angle",
+    "right_elbow_angle",
+    "left_hip_angle",
+    "right_hip_angle",
+    "left_knee_angle",
+    "right_knee_angle",
+    "pose_confidence"
+  ],
+  "targets": [
+    "emg1_relative",
+    "emg3_relative"
+  ]
+}

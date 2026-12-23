@@ -1,0 +1,48 @@
+from __future__ import annotations
+
+import cv2
+import numpy as np
+import requests
+
+
+class MjpegStream:
+    """Read DroidCam's multipart MJPEG stream one complete JPEG at a time."""
+
+    def __init__(self, url: str):
+        self.url = url
+        self.response = requests.get(url, stream=True, timeout=(5, 30))
+        self.response.raise_for_status()
+        self.buffer = bytearray()
+        self.iterator = self.response.iter_content(chunk_size=16_384)
+
+    def is_opened(self) -> bool:
+        return self.response is not None and not self.response.raw.closed
+
+    def read(self):
+        while True:
+            start = self.buffer.find(b"\xff\xd8")
+            if start >= 0:
+                end = self.buffer.find(b"\xff\xd9", start + 2)
+                if end >= 0:
+                    jpeg = bytes(self.buffer[start:end + 2])
+                    del self.buffer[:end + 2]
+                    frame = cv2.imdecode(np.frombuffer(jpeg, dtype=np.uint8), cv2.IMREAD_COLOR)
+                    if frame is not None:
+                        return True, frame
+            try:
+                chunk = next(self.iterator)
+            except StopIteration:
+                return False, None
+            if chunk:
+                self.buffer.extend(chunk)
+
+    def release(self):
+        if self.response is not None:
+            self.response.close()
+            self.response = None
+
+
+def open_stream(source):
+    if isinstance(source, str) and source.lower().startswith(("http://", "https://")):
+        return MjpegStream(source)
+    return cv2.VideoCapture(source)

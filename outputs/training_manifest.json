@@ -1,0 +1,40 @@
+{
+  "model_type": "RandomForestRegressor",
+  "label_type": "proxy posture-exposure risk",
+  "public_dataset": {
+    "files": 195,
+    "posture_counts": {
+      "St": 415286,
+      "Wa": 140146,
+      "Cr": 48042,
+      "Kn": 3839
+    },
+    "source": "AndyData-lab-onePerson labels_csv"
+  },
+  "emg_status": "reserved for synchronized calibration",
+  "video_inputs": [
+    "video_1_60.mp4",
+    "video_2_90.mp4"
+  ],
+  "metrics": {
+    "MAE": 0.2906088119232397,
+    "R2": 0.9908272129817994,
+    "train_rows": 662,
+    "test_rows": 166,
+    "feature_columns": [
+      "neck_angle",
+      "trunk_angle",
+      "left_shoulder_angle",
+      "right_shoulder_angle",
+      "left_elbow_angle",
+      "right_elbow_angle",
+      "left_hip_angle",
+      "right_hip_angle",
+      "left_knee_angle",
+      "right_knee_angle",
+      "movement_speed",
+      "static_duration",
+      "pose_confidence"
+    ]
+  }
+}
