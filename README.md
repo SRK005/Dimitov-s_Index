@@ -58,6 +58,13 @@ The baseline extracts MediaPipe pose features from `video_1_60.mp4` and `video_2
 
 The live DroidCam path uses a frame-by-frame MJPEG parser in `src/live_stream.py` so multipart JPEG frames are decoded independently instead of relying on OpenCV's stream decoder.
 
+For a built-in or USB webcam, select **Webcam** in Live camera input.
+Start with index 0 and try another index if needed. OpenCV selects a
+platform-specific capture backend on Windows, macOS and Linux, with fallback
+to the default backend. Allow camera access for the terminal or Python process
+and close other camera apps. Physical camera capture on Windows and Linux
+still needs verification on those systems.
+
 ## Evidence archive
 
 Training and inference screenshots belong in `project_screenshots/`. The dashboard also displays the representative camera frames stored there.

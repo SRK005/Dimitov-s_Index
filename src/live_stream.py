@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import platform
+
 import cv2
 import numpy as np
 import requests
@@ -45,4 +47,19 @@ class MjpegStream:
 def open_stream(source):
     if isinstance(source, str) and source.lower().startswith(("http://", "https://")):
         return MjpegStream(source)
+    if isinstance(source, int):
+        backends = {
+            "Windows": ("CAP_DSHOW", "CAP_MSMF"),
+            "Darwin": ("CAP_AVFOUNDATION",),
+            "Linux": ("CAP_V4L2",),
+        }.get(platform.system(), ())
+        for name in (*backends, "CAP_ANY"):
+            backend = getattr(cv2, name, None)
+            if backend is None:
+                continue
+            cap = cv2.VideoCapture(source, backend)
+            if cap.isOpened():
+                return cap
+            cap.release()
+        return cap
     return cv2.VideoCapture(source)

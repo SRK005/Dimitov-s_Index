@@ -83,15 +83,15 @@ def _request_live_stop():
 
 def render_live_camera():
     st.subheader("Live camera input")
-    input_type = st.radio("Camera input", ["Mac webcam", "DroidCam URL"], horizontal=True, index=0)
+    input_type = st.radio("Camera input", ["Webcam", "DroidCam URL"], horizontal=True, index=0)
     if input_type == "DroidCam URL":
         st.info("Keep the phone and computer on the same Wi-Fi network. In DroidCam, copy the Browser IP Cam Access URL and append `/video` if needed.")
         url = st.text_input("DroidCam stream URL", value=st.session_state.get("droidcam_url", "http://192.168.1.100:4747/video"), help="Example: http://192.168.1.40:4747/video")
         st.session_state["droidcam_url"] = url
         source_value = url.strip()
     else:
-        webcam_index = st.number_input("Webcam index", min_value=0, max_value=9, value=0, step=1, help="0 is usually the built-in Mac camera; 1 or 2 may be an external USB camera.")
-        st.info("Use the built-in FaceTime camera or connect a USB webcam. Close Zoom, Meet or other apps that may already be using it.")
+        webcam_index = st.number_input("Webcam index", min_value=0, max_value=9, value=0, step=1, help="0 is usually the default camera. Try 1 or 2 for another connected webcam.")
+        st.info("Use a built-in or USB webcam on Windows, macOS or Linux. Allow camera access in your operating system and close other apps using the camera.")
         source_value = int(webcam_index)
     a, b, c = st.columns([1, 1, 2])
     a.button(
@@ -127,8 +127,8 @@ def render_live_camera():
         st.session_state["live_history"] = []
     if not st.session_state.get("live_running"):
         st.markdown("### Setup checklist")
-        if input_type == "Mac webcam":
-            st.markdown("1. Select **Mac webcam**.\n2. Use webcam index `0` for the built-in camera.\n3. Close Zoom, Meet or other apps using the camera.\n4. Press **Start live analysis**.")
+        if input_type == "Webcam":
+            st.markdown("1. Select **Webcam**.\n2. Start with webcam index `0`.\n3. Allow camera access and close other apps using the camera.\n4. Press **Start live analysis**.")
             st.caption("For an external USB webcam, try index 1 or 2.")
         else:
             st.markdown("1. Install and open DroidCam on Android.\n2. Select Wi-Fi mode and note the phone IP and port.\n3. Test `http://PHONE_IP:PORT/video` in the computer browser.\n4. Paste that URL above and press **Start live analysis**.")
