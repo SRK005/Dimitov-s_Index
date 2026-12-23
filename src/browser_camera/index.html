@@ -4,17 +4,33 @@
 <meta charset="utf-8">
 <style>
 body { margin:0; font:14px system-ui,sans-serif; color:inherit; }
-video { display:block; width:100%; max-width:800px; background:#17212b; border-radius:12px; }
+.preview { position:relative; width:100%; max-width:800px; overflow:hidden; border-radius:12px; background:#17212b; }
+video { display:block; width:100%; }
+#overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.model { max-width:800px; margin-top:16px; border:1px solid #64748b; border-radius:12px; padding:12px; }
+#skeleton { display:block; width:100%; height:340px; background:#17212b; border-radius:8px; touch-action:none; cursor:grab; }
+.hint { color:#64748b; font-size:12px; }
 button { padding:9px 16px; margin:8px 8px 8px 0; border:1px solid #64748b; border-radius:8px; cursor:pointer; }
 #start { background:#0f766e; color:white; border:0; }
 #message { padding:4px 0; }
 </style>
 </head>
 <body>
-<video id="video" autoplay playsinline muted></video>
+<div class="preview">
+  <video id="video" autoplay playsinline muted></video>
+  <canvas id="overlay"></canvas>
+</div>
 <button id="start">Start camera and analysis</button>
 <button id="stop" disabled>Stop</button>
 <div id="message" role="status">Camera is off.</div>
+<section class="model">
+  <h3>3D posture model</h3>
+  <canvas id="skeleton" tabindex="0" aria-label="Interactive 3D pose skeleton"></canvas>
+  <div class="hint">Drag to rotate. Scroll or use + / − to zoom. Arrow keys rotate.</div>
+  <button id="zoomIn" aria-label="Zoom in">+</button>
+  <button id="zoomOut" aria-label="Zoom out">−</button>
+  <button id="reset">Reset view</button>
+</section>
 <canvas id="canvas" hidden></canvas>
 <script>
 const video = document.getElementById("video");
@@ -22,6 +38,90 @@ const canvas = document.getElementById("canvas");
 const start = document.getElementById("start");
 const stop = document.getElementById("stop");
 const message = document.getElementById("message");
+const overlay = document.getElementById("overlay");
+const skeleton = document.getElementById("skeleton");
+const edges = [[0,7],[0,8],[7,11],[8,12],[11,12],[11,13],[13,15],
+  [15,17],[15,19],[15,21],[17,19],[12,14],[14,16],[16,18],[16,20],
+  [16,22],[18,20],[11,23],[12,24],[23,24],[23,25],[25,27],
+  [27,29],[29,31],[27,31],[24,26],[26,28],[28,30],[30,32],[28,32]];
+let pose = null, yaw = 0.35, pitch = 0.08, zoom = 1, drag = null;
+const visible = p => p && p.every(Number.isFinite) && p[p.length - 1] >= 0.4;
+function contextFor(canvas) {
+  const rect = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, rect.width), h = Math.max(1, rect.height);
+  if (canvas.width !== Math.round(w*dpr) || canvas.height !== Math.round(h*dpr)) {
+    canvas.width = Math.round(w*dpr); canvas.height = Math.round(h*dpr);
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  return {ctx, w, h};
+}
+function drawPose() {
+  const a = contextFor(overlay);
+  if (active && pose?.image) {
+    const points = pose.image.map(p => visible(p) ? [p[0]*a.w, p[1]*a.h] : null);
+    a.ctx.strokeStyle = "#2dd4bf"; a.ctx.lineWidth = 3; a.ctx.lineCap = "round";
+    for (const [i,j] of edges) {
+      if (!points[i] || !points[j]) continue;
+      a.ctx.beginPath(); a.ctx.moveTo(...points[i]); a.ctx.lineTo(...points[j]); a.ctx.stroke();
+    }
+    for (const p of points) {
+      if (!p) continue;
+      a.ctx.beginPath(); a.ctx.arc(...p, 4, 0, Math.PI*2);
+      a.ctx.fillStyle = "#f8fafc"; a.ctx.fill();
+      a.ctx.strokeStyle = "#0f766e"; a.ctx.lineWidth = 1.5; a.ctx.stroke();
+    }
+  }
+  const {ctx,w,h} = contextFor(skeleton);
+  if (!active || !pose?.world?.some(visible)) {
+    ctx.fillStyle = "#cbd5e1"; ctx.font = "14px system-ui"; ctx.textAlign = "center";
+    ctx.fillText("Waiting for a visible pose", w/2, h/2); return;
+  }
+  const world = pose.world;
+  const project = p => {
+    // MediaPipe world coordinates are centered near the hips, in meters.
+    let x=p[0], y=-p[1]+0.15, z=-p[2];
+    const rx=x*Math.cos(yaw)+z*Math.sin(yaw), rz=-x*Math.sin(yaw)+z*Math.cos(yaw);
+    const ry=y*Math.cos(pitch)-rz*Math.sin(pitch), depth=y*Math.sin(pitch)+rz*Math.cos(pitch);
+    const scale=Math.min(w/1.5,h/2.1)*zoom*3/Math.max(1.5,3-depth);
+    return [w/2+rx*scale,h/2-ry*scale,depth];
+  };
+  const points = world.map(p => visible(p) ? project(p) : null);
+  const lines = edges.filter(([i,j]) => points[i] && points[j])
+    .sort(([a,b],[c,d]) => (points[a][2]+points[b][2])-(points[c][2]+points[d][2]));
+  ctx.lineCap = "round";
+  for (const [i,j] of lines) {
+    ctx.beginPath(); ctx.moveTo(points[i][0],points[i][1]); ctx.lineTo(points[j][0],points[j][1]);
+    ctx.strokeStyle="#2dd4bf"; ctx.lineWidth=4; ctx.stroke();
+  }
+  for (const p of points) {
+    if (!p) continue;
+    ctx.beginPath(); ctx.arc(p[0],p[1],4,0,Math.PI*2); ctx.fillStyle="#e2e8f0"; ctx.fill();
+  }
+}
+skeleton.addEventListener("pointerdown", e => {
+  drag = [e.clientX,e.clientY]; skeleton.setPointerCapture(e.pointerId);
+});
+skeleton.addEventListener("pointermove", e => {
+  if (!drag) return;
+  yaw += (e.clientX-drag[0])*0.012;
+  pitch = Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-drag[1])*0.012));
+  drag = [e.clientX,e.clientY]; drawPose();
+});
+for (const type of ["pointerup","pointercancel","lostpointercapture"])
+  skeleton.addEventListener(type, () => { drag = null; });
+function changeZoom(factor) { zoom = Math.max(0.5,Math.min(2.5,zoom*factor)); drawPose(); }
+skeleton.addEventListener("wheel", e => { e.preventDefault(); changeZoom(e.deltaY < 0 ? 1.1 : 1/1.1); }, {passive:false});
+skeleton.addEventListener("keydown", e => {
+  const actions = {ArrowLeft:()=>yaw-=0.15,ArrowRight:()=>yaw+=0.15,
+    ArrowUp:()=>pitch=Math.max(-1.5,pitch-0.15),ArrowDown:()=>pitch=Math.min(1.5,pitch+0.15),
+    "+":()=>changeZoom(1.1),"-":()=>changeZoom(1/1.1)};
+  if (actions[e.key]) { e.preventDefault(); actions[e.key](); drawPose(); }
+});
+document.getElementById("reset").onclick = () => { yaw=0.35; pitch=0.08; zoom=1; drawPose(); };
+document.getElementById("zoomIn").onclick = () => changeZoom(1.15);
+document.getElementById("zoomOut").onclick = () => changeZoom(1/1.15);
 let stream = null, timer = null, active = false, sequence = 0;
 const session = Date.now() + "-" + Math.random().toString(36).slice(2);
 function post(type, data = {}) {
@@ -39,6 +139,8 @@ function stopCamera(notify) {
   if (stream) stream.getTracks().forEach(track => track.stop());
   stream = null;
   video.srcObject = null;
+  pose = null;
+  drawPose();
   start.disabled = false;
   stop.disabled = true;
   if (notify) {
@@ -65,7 +167,7 @@ start.onclick = async () => {
     active = true;
     stop.disabled = false;
     message.textContent = "Camera active. Frames are sent to the server for analysis.";
-    timer = setInterval(capture, 1000);
+    timer = setInterval(capture, 500);
     capture();
     resize();
   } catch (error) {
@@ -76,11 +178,17 @@ start.onclick = async () => {
 };
 stop.onclick = () => stopCamera(true);
 window.addEventListener("message", event => {
-  if (event.source === window.parent && event.data?.type === "streamlit:render") resize();
+  if (event.source === window.parent && event.data?.type === "streamlit:render") {
+    pose = event.data.args?.pose || null;
+    drawPose(); resize();
+  }
 });
 window.addEventListener("pagehide", () => stopCamera(false));
 new ResizeObserver(resize).observe(document.body);
+new ResizeObserver(drawPose).observe(skeleton);
+new ResizeObserver(drawPose).observe(video);
 post("streamlit:componentReady", {apiVersion:1});
+drawPose();
 resize();
 </script>
 </body>

@@ -126,14 +126,14 @@ def fuse_views(view_a: pd.DataFrame, view_b: pd.DataFrame) -> pd.DataFrame:
     return merged
 
 
-def frame_features_and_overlay(frame, landmarker, timestamp_ms: int):
+def frame_features_and_overlay(frame, landmarker, timestamp_ms: int, include_pose=False):
     """Run one live frame through the pose model and return an overlay plus features."""
     rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
     image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
     result = landmarker.detect_for_video(image, timestamp_ms)
     output = frame.copy()
     if not result.pose_landmarks:
-        return output, None
+        return (output, None, None) if include_pose else (output, None)
     lm = result.pose_landmarks[0]
     visibility = [getattr(x, "visibility", 1.0) for x in lm]
     row = _frame_features(lm, visibility)
@@ -145,6 +145,14 @@ def frame_features_and_overlay(frame, landmarker, timestamp_ms: int):
         cv2.line(output, points[a], points[b], (20, 184, 166), 3, cv2.LINE_AA)
     for p in points:
         cv2.circle(output, p, 4, (255, 255, 255), -1, cv2.LINE_AA)
+    if include_pose:
+        world = result.pose_world_landmarks[0] if result.pose_world_landmarks else []
+        pose = {
+            "image": [[float(p.x), float(p.y), float(v)] for p, v in zip(lm, visibility)],
+            "world": [[float(p.x), float(p.y), float(p.z), float(v)]
+                      for p, v in zip(world, visibility)],
+        }
+        return output, row, pose
     return output, row
 
 

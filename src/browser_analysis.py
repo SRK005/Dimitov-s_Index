@@ -21,6 +21,7 @@ class BrowserAnalyzer:
         self.samples = deque()
         self.history = deque(maxlen=12000)
         self.metrics = {}
+        self.pose = None
 
     def process(self, image):
         payload = base64.b64decode(image.split(",", 1)[1], validate=True)
@@ -29,7 +30,7 @@ class BrowserAnalyzer:
             raise ValueError("Invalid webcam frame.")
         now = time.monotonic()
         self.last_timestamp = max(int(now * 1000), self.last_timestamp + 1)
-        _, row = frame_features_and_overlay(frame, self.landmarker, self.last_timestamp)
+        _, row, self.pose = frame_features_and_overlay(frame, self.landmarker, self.last_timestamp, include_pose=True)
         if row is None:
             self.previous = self.static_since = None
             self.samples.clear()

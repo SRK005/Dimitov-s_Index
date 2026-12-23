@@ -153,10 +153,11 @@ def close_browser_analyzer():
         analyzer.close()
 
 
-@st.fragment
+@st.fragment(run_every=0.5)
 def render_browser_camera():
     st.info("Your browser requests camera permission. Sampled frames are sent to the app server for analysis.")
-    value = browser_camera(key="browser_webcam", default=None)
+    analyzer = st.session_state.get("browser_analyzer")
+    value = browser_camera(pose=analyzer.pose if analyzer else None, key="browser_webcam", default=None)
     if value:
         token = f"{value.get('session')}:{value.get('sequence')}"
         if token != st.session_state.get("browser_ack"):
