@@ -28,6 +28,7 @@ class LivePreview:
         self.jpeg = None
         self.sequence = 0
         self.metrics = {}
+        self.pose = None
         self.risk_history = deque(maxlen=12000)
         self.error = None
         self.running = True
@@ -80,7 +81,7 @@ class LivePreview:
                     raise RuntimeError('DroidCam returned a test pattern.')
                 now = time.monotonic()
                 last_timestamp = max(int(now * 1000), last_timestamp + 1)
-                overlay, row = frame_features_and_overlay(frame, self.landmarker, last_timestamp)
+                overlay, row, pose = frame_features_and_overlay(frame, self.landmarker, last_timestamp, include_pose=True)
                 metrics = {}
                 if row is not None:
                     angles = np.array([row['trunk_angle'], row['neck_angle']])
@@ -115,6 +116,7 @@ class LivePreview:
                 if ok:
                     with self.condition:
                         self.jpeg = encoded.tobytes()
+                        self.pose = pose
                         self.metrics = metrics
                         if metrics:
                             self.risk_history.append((now, metrics['risk']))
@@ -128,6 +130,7 @@ class LivePreview:
         finally:
             self.running = False
             self.cap.release()
+            self.landmarker.close()
             with self.condition:
                 self.condition.notify_all()
 

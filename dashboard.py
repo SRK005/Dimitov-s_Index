@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import json
+import base64
 import time
 import cv2
 import joblib
@@ -17,6 +18,7 @@ from src.pose_features import extract_video_features, FEATURE_COLUMNS, frame_fea
 from src.live_stream import open_stream
 from src.live_preview import LivePreview
 from src.browser_analysis import BrowserAnalyzer
+from src.posture_report import posture_cues, report_html
 
 ROOT = Path(__file__).resolve().parent
 browser_camera = components.declare_component("browser_camera", path=str(ROOT / "src/browser_camera"))
@@ -89,62 +91,28 @@ def _request_live_stop():
 
 def render_live_camera():
     st.subheader("Live camera input")
-    input_type = st.radio("Camera input", ["Webcam", "DroidCam URL"], horizontal=True, index=0)
-    if input_type == "Webcam":
-        old = st.session_state.pop("live_preview", None)
-        if old is not None:
-            old.close()
-            st.session_state["live_running"] = False
-        render_browser_camera()
-        return
-    close_browser_analyzer()
-    st.info("DroidCam URL must be reachable from the app server. Private Wi-Fi addresses generally work only with a locally running app.")
-    url = st.text_input("DroidCam stream URL", value=st.session_state.get("droidcam_url", "http://192.168.1.100:4747/video"), help="Example: http://192.168.1.40:4747/video")
-    st.session_state["droidcam_url"] = url
-    source_value = url.strip()
-    a, b, c = st.columns([1, 1, 2])
-    a.button(
-        "Start live analysis",
-        type="primary",
-        use_container_width=True,
-        key="start_live_button",
-        on_click=_request_live_start,
-    )
-    b.button("Stop", use_container_width=True, key="stop_live_button", on_click=_request_live_stop)
-    start = st.session_state.pop("live_start_requested", False)
-    stop = st.session_state.pop("live_stop_requested", False)
-    if start:
-        old = st.session_state.pop("live_preview", None)
-        if old is not None:
+    url = st.text_input("DroidCam stream URL", value="http://192.168.1.100:4747/video")
+    if st.button("Connect DroidCam"):
+        old = st.session_state.pop("dual_preview", None)
+        if old:
             old.close()
         try:
-            preview = LivePreview(source_value, live_landmarker(), bundle["model"], index_bundle)
+            st.session_state["dual_preview"] = LivePreview(url.strip(), live_landmarker(), bundle["model"], index_bundle)
+            st.session_state["dual_url"] = url.strip()
+            if "work_started" not in st.session_state:
+                st.session_state["work_started"] = time.monotonic()
+                st.session_state.pop("work_elapsed", None)
         except Exception as exc:
-            st.session_state["live_running"] = False
-            st.error(f"Could not start camera: {exc}")
-            return
-        st.session_state["live_preview"] = preview
-        st.session_state["live_running"] = True
-        st.session_state["live_history"] = []
-        st.session_state["live_clock"] = 0
-    if stop:
-        preview = st.session_state.pop("live_preview", None)
-        if preview is not None:
-            preview.close()
-        st.session_state["live_running"] = False
-    if "live_history" not in st.session_state:
-        st.session_state["live_history"] = []
-    if not st.session_state.get("live_running"):
-        st.markdown("### Setup checklist")
-        st.markdown("1. Install and open DroidCam on Android.\n2. Select Wi-Fi mode and note the phone IP and port.\n3. Test `http://PHONE_IP:PORT/video` from the app server's network.\n4. Paste that URL above and press **Start live analysis**.")
-        st.caption("For two angles, use two camera inputs and fuse the streams in the next iteration. One live source is active in this version.")
-        return
-    preview = st.session_state.get("live_preview")
-    if preview is None:
-        st.session_state["live_running"] = False
-        st.rerun()
-    st.html(f'<img src="{preview.url}" alt="Live camera preview" style="display:block;width:100%;max-width:960px;border-radius:12px;">')
-    render_live_status()
+            st.error(f"DroidCam connection failed: {exc}")
+    if st.button("Disconnect DroidCam"):
+        old = st.session_state.pop("dual_preview", None)
+        if old:
+            old.close()
+        if "browser_analyzer" not in st.session_state:
+            started = st.session_state.pop("work_started", None)
+            if started is not None:
+                st.session_state["work_elapsed"] = time.monotonic() - started
+    render_browser_camera()
 
 
 def close_browser_analyzer():
@@ -153,20 +121,103 @@ def close_browser_analyzer():
         analyzer.close()
 
 
+def reset_person():
+    """Clear all per-person estimates and restart the camera trackers."""
+    close_browser_analyzer()
+    st.session_state.pop("combined_history", None)
+    st.session_state.pop("browser_error", None)
+    st.session_state.pop("work_started", None)
+    st.session_state.pop("work_elapsed", None)
+    st.session_state.pop("posture_report", None)
+    st.session_state.pop("analysis_ended", None)
+    preview = st.session_state.pop("dual_preview", None)
+    if preview:
+        preview.close()
+        try:
+            st.session_state["dual_preview"] = LivePreview(
+                st.session_state["dual_url"], live_landmarker(), bundle["model"], index_bundle
+            )
+            st.session_state["work_started"] = time.monotonic()
+        except Exception as exc:
+            st.session_state["browser_error"] = f"DroidCam restart failed: {exc}"
+
+
 @st.fragment(run_every=0.5)
 def render_browser_camera():
+    st.button("Reset for new person", on_click=reset_person, key="reset_person")
+    if st.button("End session and generate report", disabled=st.session_state.get("analysis_ended", False)):
+        analyzer = st.session_state.get("browser_analyzer")
+        preview = st.session_state.get("dual_preview")
+        views = []
+        risks = []
+        if analyzer and analyzer.metrics:
+            views.append(("Webcam", analyzer.pose, analyzer.metrics, analyzer.jpeg))
+            risks.append(analyzer.metrics["risk"])
+        if preview:
+            with preview.condition:
+                if preview.metrics:
+                    views.append(("DroidCam", preview.pose, preview.metrics.copy(), preview.jpeg))
+                    risks.append(preview.metrics["risk"])
+        if views:
+            started = st.session_state.pop("work_started", None)
+            elapsed = time.monotonic() - started if started is not None else st.session_state.get("work_elapsed", 0)
+            st.session_state["work_elapsed"] = elapsed
+            hours, rem = divmod(int(elapsed), 3600)
+            minutes, seconds = divmod(rem, 60)
+            duration = f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+            st.session_state["posture_report"] = report_html(duration, float(np.mean(risks)), views)
+            st.session_state["analysis_ended"] = True
+            close_browser_analyzer()
+            preview = st.session_state.pop("dual_preview", None)
+            if preview:
+                preview.close()
+        else:
+            st.warning("Capture a visible pose before ending the session.")
+    if st.session_state.get("posture_report"):
+        st.download_button("Download posture correction report", st.session_state["posture_report"],
+                           "posture_correction_report.html", "text/html")
+    started = st.session_state.get("work_started")
+    elapsed = time.monotonic() - started if started is not None else st.session_state.get("work_elapsed", 0)
+    seconds = max(0, int(elapsed))
+    hours, remainder = divmod(seconds, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    st.metric("Working duration", f"{hours:02d}:{minutes:02d}:{seconds:02d}")
     st.info("Your browser requests camera permission. Sampled frames are sent to the app server for analysis.")
     analyzer = st.session_state.get("browser_analyzer")
-    value = browser_camera(pose=analyzer.pose if analyzer else None, key="browser_webcam", default=None)
-    if value:
+    preview = st.session_state.get("dual_preview")
+    secondary_pose = secondary_image = None
+    if preview:
+        if preview.error:
+            st.error(f"DroidCam: {preview.error}")
+        with preview.condition:
+            secondary_pose = preview.pose
+            secondary_metrics = preview.metrics.copy()
+            if preview.jpeg:
+                secondary_image = "data:image/jpeg;base64," + base64.b64encode(preview.jpeg).decode("ascii")
+        for label, _, advice in posture_cues(secondary_metrics):
+            st.warning(f"DroidCam · {label} · {advice}")
+    value = browser_camera(ended=st.session_state.get("analysis_ended", False),
+                           pose=analyzer.pose if analyzer else None,
+                           cues=[i for _, indices, _ in posture_cues(analyzer.metrics if analyzer else None) for i in indices],
+                           secondaryCues=[i for _, indices, _ in posture_cues(preview.metrics if preview else None) for i in indices],
+                           secondaryPose=secondary_pose, secondaryImage=secondary_image,
+                           key="browser_webcam", default=None)
+    if value and not st.session_state.get("analysis_ended"):
         token = f"{value.get('session')}:{value.get('sequence')}"
         if token != st.session_state.get("browser_ack"):
             st.session_state["browser_ack"] = token
             if value.get("state") == "stopped":
                 close_browser_analyzer()
+                if "dual_preview" not in st.session_state:
+                    started = st.session_state.pop("work_started", None)
+                    if started is not None:
+                        st.session_state["work_elapsed"] = time.monotonic() - started
                 st.session_state.pop("browser_error", None)
             elif value.get("state") == "frame":
                 try:
+                    if "work_started" not in st.session_state:
+                        st.session_state["work_started"] = time.monotonic()
+                        st.session_state.pop("work_elapsed", None)
                     if "browser_analyzer" not in st.session_state:
                         st.session_state["browser_analyzer"] = BrowserAnalyzer(live_landmarker(), bundle["model"], index_bundle)
                     st.session_state["browser_analyzer"].process(value["image"])
@@ -179,7 +230,29 @@ def render_browser_camera():
     analyzer = st.session_state.get("browser_analyzer")
     if analyzer is not None:
         if analyzer.metrics:
-            render_metrics(analyzer.metrics, list(analyzer.history))
+            row = analyzer.metrics.copy()
+            for label, _, advice in posture_cues(row):
+                st.warning(f"{label} · {advice}")
+            if preview:
+                with preview.condition:
+                    other = preview.metrics.copy()
+                if other:
+                    fused = {c: float(np.nanmean([row[c], other[c]])) for c in FEATURE_COLUMNS}
+                    row.update(fused)
+                    row["risk"] = float(np.clip(bundle["model"].predict(pd.DataFrame([fused])[FEATURE_COLUMNS].fillna(0))[0], 0, 100))
+                    row.pop("dimitrov_relative_estimate", None)
+                    st.caption("Combined risk uses the average posture features from both views. Frames are sampled independently.")
+                else:
+                    st.caption("Waiting for a DroidCam pose. Showing webcam estimates.")
+            history = list(analyzer.history)
+            if preview and other:
+                combined_history = st.session_state.setdefault("combined_history", [])
+                now = time.monotonic()
+                if not combined_history or now - combined_history[-1][0] >= 0.5:
+                    combined_history.append((now, row["risk"]))
+                    del combined_history[:-1200]
+                history = combined_history
+            render_metrics(row, history)
         else:
             st.caption("Waiting for a detectable pose. Keep your upper body visible.")
 
@@ -204,9 +277,11 @@ def render_metrics(row, history):
         return
     risk = row["risk"]
     risk_col, status_col, static_col = st.columns(3)
-    risk_col.metric("Fatigue risk estimate", f"{risk:.0f}/100")
+    risk_col.metric("Posture fatigue-risk estimate", f"{risk:.1f}%")
+    risk_col.progress(float(np.clip(risk / 100, 0, 1)))
     status_col.metric("Status", "High attention" if risk >= threshold else "Within range")
     static_col.metric("Static posture", f"{row['static_duration']:.1f}s")
+    st.caption("Percentage expresses the model's posture-risk score on a 0–100 scale. It does not measure physiological fatigue or the probability of injury.")
     st.markdown("### Estimated Dimitrov index")
     estimate = row.get("dimitrov_relative_estimate")
     if estimate is not None:

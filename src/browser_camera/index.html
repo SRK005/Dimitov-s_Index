@@ -8,6 +8,12 @@ body { margin:0; font:14px system-ui,sans-serif; color:inherit; }
 video { display:block; width:100%; }
 #overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 .model { max-width:800px; margin-top:16px; border:1px solid #64748b; border-radius:12px; padding:12px; }
+.views { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.views img { width:100%; border-radius:8px; display:block; }
+.views img[hidden] { display:none; }
+.secondaryPreview { position:relative; }
+#secondaryOverlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+#secondarySkeleton { width:100%; height:340px; background:#17212b; border-radius:8px; }
 #skeleton { display:block; width:100%; height:340px; background:#17212b; border-radius:8px; touch-action:none; cursor:grab; }
 .hint { color:#64748b; font-size:12px; }
 button { padding:9px 16px; margin:8px 8px 8px 0; border:1px solid #64748b; border-radius:8px; cursor:pointer; }
@@ -16,16 +22,17 @@ button { padding:9px 16px; margin:8px 8px 8px 0; border:1px solid #64748b; borde
 </style>
 </head>
 <body>
-<div class="preview">
+<div class="views"><div><h3>Webcam</h3><div class="preview">
   <video id="video" autoplay playsinline muted></video>
   <canvas id="overlay"></canvas>
-</div>
+</div></div><div><h3>DroidCam</h3><div class="secondaryPreview"><img id="secondaryVideo" alt="DroidCam preview" hidden><canvas id="secondaryOverlay"></canvas></div><p id="secondaryStatus">Connect DroidCam above.</p></div></div>
 <button id="start">Start camera and analysis</button>
 <button id="stop" disabled>Stop</button>
 <div id="message" role="status">Camera is off.</div>
 <section class="model">
   <h3>3D posture model</h3>
-  <canvas id="skeleton" tabindex="0" aria-label="Interactive 3D pose skeleton"></canvas>
+  <div class="views"><div><h4>Webcam</h4><canvas id="skeleton" tabindex="0" aria-label="Interactive 3D pose skeleton"></canvas></div>
+  <div><h4>DroidCam</h4><canvas id="secondarySkeleton" aria-label="DroidCam 3D skeleton"></canvas></div></div>
   <div class="hint">Drag to rotate. Scroll or use + / − to zoom. Arrow keys rotate.</div>
   <button id="zoomIn" aria-label="Zoom in">+</button>
   <button id="zoomOut" aria-label="Zoom out">−</button>
@@ -44,7 +51,8 @@ const edges = [[0,7],[0,8],[7,11],[8,12],[11,12],[11,13],[13,15],
   [15,17],[15,19],[15,21],[17,19],[12,14],[14,16],[16,18],[16,20],
   [16,22],[18,20],[11,23],[12,24],[23,24],[23,25],[25,27],
   [27,29],[29,31],[27,31],[24,26],[26,28],[28,30],[30,32],[28,32]];
-let pose = null, yaw = 0.35, pitch = 0.08, zoom = 1, drag = null;
+let pose = null, secondaryPose = null, yaw = 0.35, pitch = 0.08, zoom = 1, drag = null;
+let cues = new Set(), secondaryCues = new Set();
 const visible = p => p && p.every(Number.isFinite) && p[p.length - 1] >= 0.4;
 function contextFor(canvas) {
   const rect = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -64,21 +72,35 @@ function drawPose() {
     a.ctx.strokeStyle = "#2dd4bf"; a.ctx.lineWidth = 3; a.ctx.lineCap = "round";
     for (const [i,j] of edges) {
       if (!points[i] || !points[j]) continue;
+      a.ctx.strokeStyle = cues.has(i) || cues.has(j) ? "#ef4444" : "#2dd4bf";
       a.ctx.beginPath(); a.ctx.moveTo(...points[i]); a.ctx.lineTo(...points[j]); a.ctx.stroke();
     }
-    for (const p of points) {
+    for (const [i,p] of points.entries()) {
       if (!p) continue;
       a.ctx.beginPath(); a.ctx.arc(...p, 4, 0, Math.PI*2);
-      a.ctx.fillStyle = "#f8fafc"; a.ctx.fill();
+      a.ctx.fillStyle = cues.has(i) ? "#ef4444" : "#f8fafc"; a.ctx.fill();
       a.ctx.strokeStyle = "#0f766e"; a.ctx.lineWidth = 1.5; a.ctx.stroke();
     }
   }
-  const {ctx,w,h} = contextFor(skeleton);
-  if (!active || !pose?.world?.some(visible)) {
+  drawSkeleton(skeleton, active ? pose : null, cues);
+  drawSkeleton(document.getElementById("secondarySkeleton"), secondaryPose, secondaryCues);
+  const secondary = contextFor(document.getElementById("secondaryOverlay"));
+  if (secondaryPose?.image) {
+    for (const i of secondaryCues) {
+      const p = secondaryPose.image[i];
+      if (!visible(p)) continue;
+      secondary.ctx.beginPath(); secondary.ctx.arc(p[0]*secondary.w,p[1]*secondary.h,6,0,Math.PI*2);
+      secondary.ctx.fillStyle="#ef4444"; secondary.ctx.fill();
+    }
+  }
+}
+function drawSkeleton(target, currentPose, marked) {
+  const {ctx,w,h} = contextFor(target);
+  if (!currentPose?.world?.some(visible)) {
     ctx.fillStyle = "#cbd5e1"; ctx.font = "14px system-ui"; ctx.textAlign = "center";
     ctx.fillText("Waiting for a visible pose", w/2, h/2); return;
   }
-  const world = pose.world;
+  const world = currentPose.world;
   const project = p => {
     // MediaPipe world coordinates are centered near the hips, in meters.
     let x=p[0], y=-p[1]+0.15, z=-p[2];
@@ -93,11 +115,11 @@ function drawPose() {
   ctx.lineCap = "round";
   for (const [i,j] of lines) {
     ctx.beginPath(); ctx.moveTo(points[i][0],points[i][1]); ctx.lineTo(points[j][0],points[j][1]);
-    ctx.strokeStyle="#2dd4bf"; ctx.lineWidth=4; ctx.stroke();
+    ctx.strokeStyle=marked.has(i) || marked.has(j) ? "#ef4444" : "#2dd4bf"; ctx.lineWidth=4; ctx.stroke();
   }
-  for (const p of points) {
+  for (const [i,p] of points.entries()) {
     if (!p) continue;
-    ctx.beginPath(); ctx.arc(p[0],p[1],4,0,Math.PI*2); ctx.fillStyle="#e2e8f0"; ctx.fill();
+    ctx.beginPath(); ctx.arc(p[0],p[1],4,0,Math.PI*2); ctx.fillStyle=marked.has(i) ? "#ef4444" : "#e2e8f0"; ctx.fill();
   }
 }
 skeleton.addEventListener("pointerdown", e => {
@@ -179,7 +201,22 @@ start.onclick = async () => {
 stop.onclick = () => stopCamera(true);
 window.addEventListener("message", event => {
   if (event.source === window.parent && event.data?.type === "streamlit:render") {
+    if (event.data.args?.ended) {
+      if (active) stopCamera(false);
+      start.disabled = true;
+      message.textContent = "Session ended. Reset for a new person to start again.";
+    } else if (!active) {
+      start.disabled = false;
+    }
     pose = event.data.args?.pose || null;
+    secondaryPose = event.data.args?.secondaryPose || null;
+    cues = new Set(event.data.args?.cues || []);
+    secondaryCues = new Set(event.data.args?.secondaryCues || []);
+    const secondaryVideo = document.getElementById("secondaryVideo");
+    const secondaryImage = event.data.args?.secondaryImage;
+    secondaryVideo.hidden = !secondaryImage;
+    if (secondaryImage) secondaryVideo.src = secondaryImage;
+    document.getElementById("secondaryStatus").hidden = !!secondaryImage;
     drawPose(); resize();
   }
 });
