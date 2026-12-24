@@ -14,6 +14,8 @@ video { display:block; width:100%; }
 .secondaryPreview { position:relative; }
 #secondaryOverlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 #secondarySkeleton { width:100%; height:340px; background:#17212b; border-radius:8px; }
+.modelKey { display:flex; flex-wrap:wrap; gap:8px 16px; color:#cbd5e1; font-size:12px; margin:6px 0; }
+.modelKey span::before { content:""; display:inline-block; width:10px; height:10px; margin-right:5px; border-radius:50%; background:var(--swatch); }
 #skeleton { display:block; width:100%; height:340px; background:#17212b; border-radius:8px; touch-action:none; cursor:grab; }
 .hint { color:#64748b; font-size:12px; }
 button { padding:9px 16px; margin:8px 8px 8px 0; border:1px solid #64748b; border-radius:8px; cursor:pointer; }
@@ -33,7 +35,8 @@ button { padding:9px 16px; margin:8px 8px 8px 0; border:1px solid #64748b; borde
   <h3>3D posture model</h3>
   <div class="views"><div><h4>Webcam</h4><canvas id="skeleton" tabindex="0" aria-label="Interactive 3D pose skeleton"></canvas></div>
   <div><h4>DroidCam</h4><canvas id="secondarySkeleton" aria-label="DroidCam 3D skeleton"></canvas></div></div>
-  <div class="hint">Drag to rotate. Scroll or use + / − to zoom. Arrow keys rotate.</div>
+  <div class="modelKey"><span style="--swatch:#2dd4bf">Torso</span><span style="--swatch:#60a5fa">Arms</span><span style="--swatch:#a78bfa">Legs</span><span style="--swatch:#ef4444">Posture warning</span></div>
+  <div class="hint">Camera pose drives the body joints. Muscle shapes are an illustration. Red regions mark posture warnings, not measured muscle tension. Drag to rotate. Scroll to zoom.</div>
   <button id="zoomIn" aria-label="Zoom in">+</button>
   <button id="zoomOut" aria-label="Zoom out">−</button>
   <button id="reset">Reset view</button>
@@ -110,6 +113,23 @@ function drawSkeleton(target, currentPose, marked) {
     return [w/2+rx*scale,h/2-ry*scale,depth];
   };
   const points = world.map(p => visible(p) ? project(p) : null);
+  // Rounded anatomical masses follow the live pose in 3D space.
+  const muscleParts = [
+    [11,12,26,"torso"], [11,23,17,"torso"], [12,24,17,"torso"], [23,24,25,"torso"],
+    [11,13,17,"arm"], [13,15,12,"arm"], [12,14,17,"arm"], [14,16,12,"arm"],
+    [23,25,20,"leg"], [25,27,13,"leg"], [24,26,20,"leg"], [26,28,13,"leg"]
+  ];
+  const palette = {torso:"#2dd4bf", arm:"#60a5fa", leg:"#a78bfa"};
+  for (const [i,j,width,group] of muscleParts) {
+    if (!points[i] || !points[j]) continue;
+    const warning = marked.has(i) || marked.has(j);
+    ctx.beginPath(); ctx.moveTo(points[i][0], points[i][1]); ctx.lineTo(points[j][0], points[j][1]);
+    ctx.lineCap="round"; ctx.lineWidth=width+5; ctx.strokeStyle="#0b1220"; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(points[i][0], points[i][1]); ctx.lineTo(points[j][0], points[j][1]);
+    ctx.lineWidth=width; ctx.strokeStyle=warning ? "#ef4444" : palette[group]; ctx.stroke();
+    ctx.beginPath(); ctx.arc(points[i][0],points[i][1],width/2,0,Math.PI*2);
+    ctx.fillStyle=warning ? "#ef4444" : palette[group]; ctx.fill();
+  }
   const lines = edges.filter(([i,j]) => points[i] && points[j])
     .sort(([a,b],[c,d]) => (points[a][2]+points[b][2])-(points[c][2]+points[d][2]));
   ctx.lineCap = "round";

@@ -31,6 +31,7 @@ class LivePreview:
         self.pose = None
         self.risk_history = deque(maxlen=12000)
         self.error = None
+        self.last_frame_time = None
         self.running = True
         preview = self
 
@@ -116,6 +117,7 @@ class LivePreview:
                 if ok:
                     with self.condition:
                         self.jpeg = encoded.tobytes()
+                        self.last_frame_time = now
                         self.pose = pose
                         self.metrics = metrics
                         if metrics:

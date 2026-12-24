@@ -22,7 +22,7 @@ from src.posture_report import posture_cues, report_html
 
 ROOT = Path(__file__).resolve().parent
 browser_camera = components.declare_component("browser_camera", path=str(ROOT / "src/browser_camera"))
-st.set_page_config(page_title="FatigueScope", page_icon="◉", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="FatigueScope", page_icon="◉", layout="wide", initial_sidebar_state="collapsed")
 
 st.markdown("""
 <style>
@@ -34,6 +34,8 @@ html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; }
 .hero p { margin:.35rem 0 0; color:#dbeafe; }
 .metric-card { background:#f8fafc; border:1px solid #e2e8f0; border-radius:16px; padding:1rem 1.1rem; }
 .small { color:#64748b; font-size:.82rem; }
+[data-testid="stMetric"] { background:#f8fafc; border:1px solid #dbe4ee; padding:12px 16px; border-radius:14px; }
+.block-container { max-width:1680px; padding-top:.8rem; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -55,16 +57,14 @@ if index_bundle is not None:
 pred = pd.read_csv(pred_path)
 manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
 
-with st.sidebar:
-    st.markdown("### Control panel")
-    source = st.selectbox("View", ["Trained session", "Live camera", "Video and EMG analysis"], index=1)
-    window = st.slider("Trend window (seconds)", 10, 120, 60)
-    threshold = st.slider("Alert threshold", 0, 100, 70)
-    st.divider()
-    st.markdown("### Model health")
-    st.write(f"Rows: {manifest.get('metrics', {}).get('train_rows', '—'):,}")
-    st.write(f"Test MAE: {manifest.get('metrics', {}).get('MAE', 0):.2f}")
-    st.caption("Camera-only deployment. EMG is used for offline calibration only.")
+source = st.radio("Workspace", ["Live monitor", "Recorded session", "Video and EMG"],
+                  index=0, horizontal=True, label_visibility="collapsed")
+with st.expander("Analysis settings and model information", expanded=False):
+    setting_col, model_col = st.columns([1, 2])
+    window = setting_col.slider("Trend window (seconds)", 10, 120, 60)
+    threshold = setting_col.slider("Posture-risk alert threshold (%)", 0, 100, 70)
+    model_col.caption(f"Training rows: {manifest.get('metrics', {}).get('train_rows', '?'):,} ? Test MAE: {manifest.get('metrics', {}).get('MAE', 0):.2f}")
+    model_col.caption("Camera-only posture-risk estimates. EMG is used for offline calibration.")
 
 
 def live_landmarker():
@@ -90,9 +90,10 @@ def _request_live_stop():
 
 
 def render_live_camera():
-    st.subheader("Live camera input")
-    url = st.text_input("DroidCam stream URL", value="http://192.168.1.100:4747/video")
-    if st.button("Connect DroidCam"):
+    st.subheader("Camera setup")
+    input_col, connect_col, disconnect_col = st.columns([3, 1, 1], vertical_alignment="bottom")
+    url = input_col.text_input("DroidCam URL", value=st.session_state.get("dual_url", "http://192.168.1.100:4747/video"))
+    if connect_col.button("Connect phone", type="primary", use_container_width=True):
         old = st.session_state.pop("dual_preview", None)
         if old:
             old.close()
@@ -104,7 +105,7 @@ def render_live_camera():
                 st.session_state.pop("work_elapsed", None)
         except Exception as exc:
             st.error(f"DroidCam connection failed: {exc}")
-    if st.button("Disconnect DroidCam"):
+    if disconnect_col.button("Disconnect", use_container_width=True):
         old = st.session_state.pop("dual_preview", None)
         if old:
             old.close()
@@ -144,8 +145,17 @@ def reset_person():
 
 @st.fragment(run_every=0.5)
 def render_browser_camera():
-    st.button("Reset for new person", on_click=reset_person, key="reset_person")
-    if st.button("End session and generate report", disabled=st.session_state.get("analysis_ended", False)):
+    started = st.session_state.get("work_started")
+    elapsed = time.monotonic() - started if started is not None else st.session_state.get("work_elapsed", 0)
+    elapsed_seconds = max(0, int(elapsed))
+    hours, remainder = divmod(elapsed_seconds, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    timer_col, state_col, reset_col, finish_col = st.columns([1.2, 1.5, 1.2, 1.8], vertical_alignment="center")
+    timer_col.metric("Session duration", f"{hours:02d}:{minutes:02d}:{seconds:02d}")
+    running = bool(st.session_state.get("browser_analyzer") or st.session_state.get("dual_preview"))
+    state_col.metric("Session", "Ended" if st.session_state.get("analysis_ended") else ("Running" if running else "Ready"))
+    reset_col.button("New person", on_click=reset_person, key="reset_person", use_container_width=True)
+    if finish_col.button("End session", type="primary", disabled=st.session_state.get("analysis_ended", False), use_container_width=True):
         analyzer = st.session_state.get("browser_analyzer")
         preview = st.session_state.get("dual_preview")
         views = []
@@ -176,24 +186,26 @@ def render_browser_camera():
     if st.session_state.get("posture_report"):
         st.download_button("Download posture correction report", st.session_state["posture_report"],
                            "posture_correction_report.html", "text/html")
-    started = st.session_state.get("work_started")
-    elapsed = time.monotonic() - started if started is not None else st.session_state.get("work_elapsed", 0)
-    seconds = max(0, int(elapsed))
-    hours, remainder = divmod(seconds, 3600)
-    minutes, seconds = divmod(remainder, 60)
-    st.metric("Working duration", f"{hours:02d}:{minutes:02d}:{seconds:02d}")
-    st.info("Your browser requests camera permission. Sampled frames are sent to the app server for analysis.")
+    st.markdown("#### Live camera views")
+    st.caption("Allow browser camera access for the webcam. Connect the phone camera above to analyze both views.")
     analyzer = st.session_state.get("browser_analyzer")
     preview = st.session_state.get("dual_preview")
     secondary_pose = secondary_image = None
     if preview:
-        if preview.error:
-            st.error(f"DroidCam: {preview.error}")
         with preview.condition:
             secondary_pose = preview.pose
             secondary_metrics = preview.metrics.copy()
+            frame_age = time.monotonic() - preview.last_frame_time if preview.last_frame_time else None
             if preview.jpeg:
                 secondary_image = "data:image/jpeg;base64," + base64.b64encode(preview.jpeg).decode("ascii")
+        if preview.error:
+            st.error(f"DroidCam stopped: {preview.error}")
+        elif frame_age is None:
+            st.info("DroidCam connected. Waiting for the first camera frame. Confirm DroidCam is open and its Video stream is enabled.")
+        elif frame_age > 3:
+            st.warning(f"DroidCam frame is {frame_age:.1f}s old. Check the phone Wi-Fi connection and stream URL.")
+        else:
+            st.caption(f"DroidCam connected · frame updated {frame_age:.1f}s ago")
         for label, _, advice in posture_cues(secondary_metrics):
             st.warning(f"DroidCam · {label} · {advice}")
     value = browser_camera(ended=st.session_state.get("analysis_ended", False),
@@ -282,19 +294,20 @@ def render_metrics(row, history):
     status_col.metric("Status", "High attention" if risk >= threshold else "Within range")
     static_col.metric("Static posture", f"{row['static_duration']:.1f}s")
     st.caption("Percentage expresses the model's posture-risk score on a 0–100 scale. It does not measure physiological fatigue or the probability of injury.")
-    st.markdown("### Estimated Dimitrov index")
-    estimate = row.get("dimitrov_relative_estimate")
-    if estimate is not None:
-        combined = float(np.mean(estimate))
-        st.metric("Dimitrov index estimate", f"{combined:.2f}×")
-        st.caption("Equal-weight average of the two estimated relative FI5 channels.")
-    elif index_bundle is None:
-        st.warning("Camera index model is missing. Run the index training script.")
-    else:
-        st.caption("Collecting approximately 2 seconds of visible posture.")
-    st.caption("Experimental camera-only estimates relative to the training EMG baseline. "
-               "Video–EMG alignment was assumed and remains unverified. "
-               "These are not measured EMG values or validated fatigue indicators.")
+    with st.expander("Dimitrov estimate details", expanded=False):
+        st.markdown("### Estimated Dimitrov index")
+        estimate = row.get("dimitrov_relative_estimate")
+        if estimate is not None:
+            combined = float(np.mean(estimate))
+            st.metric("Dimitrov index estimate", f"{combined:.2f}×")
+            st.caption("Equal-weight average of the two estimated relative FI5 channels.")
+        elif index_bundle is None:
+            st.warning("Camera index model is missing. Run the index training script.")
+        else:
+            st.caption("Collecting approximately 2 seconds of visible posture.")
+        st.caption("Experimental camera-only estimates relative to the training EMG baseline. "
+                   "Video–EMG alignment was assumed and remains unverified. "
+                   "These are not measured EMG values or validated fatigue indicators.")
     time_col = st.container()
     forecast = "Insufficient trend"
     if risk >= threshold:
@@ -363,7 +376,7 @@ def render_live_frame():
     return
 
 
-if source == "Video and EMG analysis":
+if source == "Video and EMG":
     st.subheader("Recorded video and EMG index")
     index_path = ROOT / "outputs/emg_dimitrov_indices.csv"
     if not index_path.exists():
@@ -414,7 +427,7 @@ if source == "Video and EMG analysis":
     st.caption("Relative index uses the median of the first five EMG windows as baseline. A ratio above 1 indicates an increase from that baseline.")
     st.stop()
 
-if source == "Live camera":
+if source == "Live monitor":
     render_live_camera()
     st.stop()
 

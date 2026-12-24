@@ -12,10 +12,21 @@ class MjpegStream:
 
     def __init__(self, url: str):
         self.url = url
-        self.response = requests.get(url, stream=True, timeout=(5, 30))
+        self.response = requests.get(
+            url, stream=True, timeout=(4, 10),
+            headers={"Accept": "multipart/x-mixed-replace,image/jpeg,*/*"},
+        )
         self.response.raise_for_status()
+        content_type = self.response.headers.get("Content-Type", "").lower()
+        if "image" not in content_type and "multipart" not in content_type:
+            self.response.close()
+            raise RuntimeError(
+                f"DroidCam returned {content_type or 'no content type'} instead of an MJPEG camera stream. "
+                "Use the phone's /video URL."
+            )
         self.buffer = bytearray()
-        self.iterator = self.response.iter_content(chunk_size=16_384)
+        # Smaller chunks let low-resolution streams yield frames promptly.
+        self.iterator = self.response.iter_content(chunk_size=4_096)
 
     def is_opened(self) -> bool:
         return self.response is not None and not self.response.raw.closed
@@ -31,6 +42,11 @@ class MjpegStream:
                     frame = cv2.imdecode(np.frombuffer(jpeg, dtype=np.uint8), cv2.IMREAD_COLOR)
                     if frame is not None:
                         return True, frame
+                elif start:
+                    del self.buffer[:start]
+            elif len(self.buffer) > 2_000_000:
+                # Discard junk or boundary text while retaining any possible JPEG prefix.
+                self.buffer.clear()
             try:
                 chunk = next(self.iterator)
             except StopIteration:
