@@ -12,10 +12,23 @@ class MjpegStream:
 
     def __init__(self, url: str):
         self.url = url
-        self.response = requests.get(
-            url, stream=True, timeout=(4, 10),
-            headers={"Accept": "multipart/x-mixed-replace,image/jpeg,*/*"},
-        )
+        try:
+            self.response = requests.get(
+                url, stream=True, timeout=(4, 10),
+                headers={"Accept": "multipart/x-mixed-replace,image/jpeg,*/*"},
+            )
+        except requests.exceptions.ConnectTimeout as exc:
+            raise RuntimeError(
+                f"Timed out connecting to {url}. Check the phone's current Wi-Fi IP, "
+                "port 4747, and that DroidCam is open on the same network."
+            ) from exc
+        except requests.exceptions.ConnectionError as exc:
+            raise RuntimeError(
+                f"Could not reach {url}. Check the phone IP and port, same-Wi-Fi connection, "
+                "and whether the phone firewall allows DroidCam."
+            ) from exc
+        except requests.exceptions.RequestException as exc:
+            raise RuntimeError(f"DroidCam request failed: {exc}") from exc
         self.response.raise_for_status()
         content_type = self.response.headers.get("Content-Type", "").lower()
         if "image" not in content_type and "multipart" not in content_type:

@@ -92,7 +92,11 @@ def _request_live_stop():
 def render_live_camera():
     st.subheader("Camera setup")
     input_col, connect_col, disconnect_col = st.columns([3, 1, 1], vertical_alignment="bottom")
-    url = input_col.text_input("DroidCam URL", value=st.session_state.get("dual_url", "http://192.168.1.100:4747/video"))
+    url = input_col.text_input(
+        "DroidCam phone URL",
+        value=st.session_state.get("dual_url", "http://192.168.1.100:4747/video"),
+        help="Replace 192.168.1.100 with the Wi-Fi IP shown in the DroidCam phone app. Keep /video at the end.",
+    )
     if connect_col.button("Connect phone", type="primary", use_container_width=True):
         old = st.session_state.pop("dual_preview", None)
         if old:
